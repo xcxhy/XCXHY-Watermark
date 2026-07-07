@@ -1,0 +1,13 @@
+                opacity: ${watermark.opacity};
+              }
+            </style>
+              <text x="${x}" y="${y}" class="text" text-anchor="middle" dominant-baseline="middle" alignment-baseline="middle">${text}</text>
+        const width = watermark.width
+          ? Math.round((watermark.width / 100) * originalImageWidth)
+          : undefined;
+        const height = watermark.height
+          ? Math.round((watermark.height / 100) * originalImageHeight)
+          : undefined;
+        const x = Math.round((watermark.x / 100) * originalImageWidth + frameOffsetX);
+        const y = Math.round((watermark.y / 100) * originalImageHeight + frameOffsetY);
+

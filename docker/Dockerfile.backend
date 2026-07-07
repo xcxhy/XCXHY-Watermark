@@ -1,0 +1,28 @@
+# ============================================
+# Backend Dockerfile - Node.js + Express API
+# ============================================
+FROM node:20-alpine
+
+WORKDIR /app
+
+# --- 安装所有依赖（含 devDeps，因为 tsc 构建需要）---
+COPY backend/package*.json ./
+RUN npm ci
+
+# --- 复制源码并构建 TypeScript ---
+COPY backend/ ./
+RUN npm run build
+
+# --- 构建完成后删除 devDependencies，减小镜像体积 ---
+RUN npm prune --production
+
+# --- 创建运行时目录 ---
+RUN mkdir -p uploads data public
+
+EXPOSE 5000
+
+# --- 健康检查 ---
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://localhost:5000/health || exit 1
+
+CMD ["node", "dist/index.js"]

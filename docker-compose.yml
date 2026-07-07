@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # ============================================
+  # 后端 API 服务
+  # ============================================
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: watermark-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - backend/.env
+    environment:
+      - NODE_ENV=production
+      - UPLOAD_DIR=/app/uploads
+      - DATA_DIR=/app/data
+    volumes:
+      - watermark-uploads:/app/uploads
+      - watermark-data:/app/data
+    networks:
+      - watermark-network
+
+  # ============================================
+  # 前端静态服务（Nginx）
+  # ============================================
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    container_name: watermark-frontend
+    restart: unless-stopped
+    ports:
+      # 映射到 8080 避免和 Hexo 的 80 端口冲突
+      - "8080:80"
+    depends_on:
+      - backend
+    networks:
+      - watermark-network
+
+networks:
+  watermark-network:
+    driver: bridge
+
+volumes:
+  watermark-uploads:
+  watermark-data:

@@ -1,0 +1,706 @@
+import { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Save, Download, Upload, Type, Image as ImageIcon, Frame } from 'lucide-react';
+import { useEditorStore } from '@/store/editorStore';
+import { imageApi } from '@/api/image';
+import { templateApi } from '@/api/template';
+import { fontApi } from '@/api/font';
+import type { Font } from '@/types';
+
+export default function Editor() {
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [textInput, setTextInput] = useState('');
+  const [fontSize, setFontSize] = useState(24);
+  const [textColor, setTextColor] = useState('#ffffff');
+  const [opacity, setOpacity] = useState(0.8);
+  const [frameWidth, setFrameWidth] = useState(20);
+  const [fonts, setFonts] = useState<Font[]>([]);
+  const [selectedFont, setSelectedFont] = useState<Font | null>(null);
+  const [loadedFonts, setLoadedFonts] = useState<Set<string>>(new Set());
+  const [selectedWatermarkIndex, setSelectedWatermarkIndex] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const watermarkInputRef = useRef<HTMLInputElement>(null);
+  
+  const { 
+    currentImage, 
+    watermarks, 
+    setCurrentImage, 
+    addWatermark,
+    updateWatermark,
+    removeWatermark 
+  } = useEditorStore();
+
+  // 当选中水印时，加载其属性到编辑器
+  useEffect(() => {
+    if (selectedWatermarkIndex !== null && watermarks[selectedWatermarkIndex]) {
+      const w = watermarks[selectedWatermarkIndex];
+      if (w.type === 'text' && w.content !== '__WHITE_FRAME__') {
+        setTextInput(w.content || '');
+        setFontSize(w.fontSize || 24);
+        setTextColor(w.color || '#ffffff');
+        setOpacity(w.opacity);
+        if (w.fontFamily) {
+          const font = fonts.find(f => f.name === w.fontFamily);
+          if (font) setSelectedFont(font);
+        }
+      }
+    }
+  }, [selectedWatermarkIndex]);
+
+  // 实时更新选中水印的属性
+  useEffect(() => {
+    if (selectedWatermarkIndex !== null && watermarks[selectedWatermarkIndex]) {
+      const w = watermarks[selectedWatermarkIndex];
+      if (w.type === 'text' && w.content !== '__WHITE_FRAME__') {
+        updateWatermark(selectedWatermarkIndex, {
+          content: textInput,
+          fontSize,
+          color: textColor,
+          opacity,
+          fontFamily: selectedFont?.name || 'Arial',
+          fontPath: selectedFont?.path,
+        });
+      }
+    }
+  }, [textInput, fontSize, textColor, opacity, selectedFont]);
+
+  // 加载字体列表
+  useEffect(() => {
+    const loadFonts = async () => {
+      try {
+        const fontList = await fontApi.getFonts();
+        setFonts(fontList);
+        if (fontList.length > 0) {
+          setSelectedFont(fontList[0]);
+        }
+      } catch (error) {
+        console.error('加载字体失败:', error);
+      }
+    };
+    loadFonts();
+  }, []);
+
+  // 动态加载字体
+  const loadFont = (font: Font) => {
+    if (loadedFonts.has(font.name)) return;
+
+    const fontFace = new FontFace(font.name, `url(http://localhost:5001${font.path})`);
+    fontFace.load().then((loadedFace) => {
+      document.fonts.add(loadedFace);
+      setLoadedFonts(prev => new Set(prev).add(font.name));
+    }).catch((error) => {
+      console.error(`加载字体 ${font.name} 失败:`, error);
+    });
+  };
+
+  // 当选择字体时加载字体
+  useEffect(() => {
+    if (selectedFont) {
+      loadFont(selectedFont);
+    }
+  }, [selectedFont]);
+
+  // 处理图片上传
+  const handleImageUpload = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      alert('请上传图片文件');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const url = await imageApi.uploadImage(file);
+      setCurrentImage(url);
+      setPreviewUrl(url);
+    } catch (error) {
+      console.error('上传失败:', error);
+      alert('图片上传失败');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // 文件选择
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      handleImageUpload(file);
+    }
+  };
+
+  // 拖拽上传
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      handleImageUpload(file);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  // 添加文字水印
+  const handleAddTextWatermark = () => {
+    if (!textInput.trim()) {
+      alert('请输入水印文字');
+      return;
+    }
+
+    addWatermark({
+      type: 'text',
+      content: textInput,
+      x: 50,
+      y: 90,
+      fontSize,
+      color: textColor,
+      opacity,
+      fontFamily: selectedFont?.name || 'Arial',
+      fontPath: selectedFont?.path,
+    });
+
+    setTextInput('');
+    setSelectedWatermarkIndex(null);
+  };
+
+  // 确认编辑（关闭编辑模式）
+  const handleConfirmEdit = () => {
+    setSelectedWatermarkIndex(null);
+  };
+
+  // 取消编辑
+  const handleCancelEdit = () => {
+    setSelectedWatermarkIndex(null);
+    setTextInput('');
+    setFontSize(24);
+    setTextColor('#ffffff');
+    setOpacity(0.8);
+  };
+
+  // 更新水印位置
+  const handleUpdatePosition = (index: number, x: number, y: number) => {
+    updateWatermark(index, { x, y });
+  };
+
+  // 添加图片水印
+  const handleWatermarkImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const url = await imageApi.uploadImage(file);
+      addWatermark({
+        type: 'image',
+        imageUrl: url,
+        x: 50,
+        y: 50,
+        width: 20,
+        height: 20,
+        opacity,
+      });
+    } catch (error) {
+      console.error('水印上传失败:', error);
+      alert('水印图片上传失败');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // 添加白框相框
+  const handleAddWhiteFrame = () => {
+    if (!currentImage) {
+      alert('请先上传图片');
+      return;
+    }
+    
+    // 这里添加白框标记
+    addWatermark({
+      type: 'text',
+      content: '__WHITE_FRAME__',
+      x: 0,
+      y: 0,
+      opacity: 1,
+    });
+  };
+
+  // 处理并下载
+  const handleProcess = async () => {
+    if (!currentImage) {
+      alert('请先上传图片');
+      return;
+    }
+
+    setProcessing(true);
+    try {
+      const config = {
+        watermarks: watermarks.filter(w => w.content !== '__WHITE_FRAME__'),
+        frame: watermarks.some(w => w.content === '__WHITE_FRAME__') ? {
+          width: frameWidth,
+          color: '#ffffff',
+        } : null,
+      };
+
+      const resultUrl = await imageApi.processImage(currentImage, config);
+      setPreviewUrl(resultUrl);
+      
+      // 下载图片
+      const link = document.createElement('a');
+      link.href = resultUrl;
+      link.download = 'watermarked-image.jpg';
+      link.click();
+    } catch (error) {
+      console.error('处理失败:', error);
+      alert('图片处理失败');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  // 保存为模板
+  const handleSaveTemplate = async () => {
+    const templateName = (document.getElementById('template-name') as HTMLInputElement)?.value;
+    const templateDesc = (document.getElementById('template-desc') as HTMLTextAreaElement)?.value;
+    const isPublic = (document.getElementById('template-public') as HTMLInputElement)?.checked;
+
+    if (!templateName) {
+      alert('请输入模板名称');
+      return;
+    }
+
+    try {
+      await templateApi.createTemplate({
+        name: templateName,
+        description: templateDesc,
+        thumbnail: previewUrl || '',
+        config: {
+          watermarks: watermarks.filter(w => w.content !== '__WHITE_FRAME__'),
+          frame: watermarks.some(w => w.content === '__WHITE_FRAME__') ? {
+            type: 'frame',
+            imageUrl: '',
+            width: frameWidth,
+            height: frameWidth,
+          } : undefined,
+        },
+        isPublic: isPublic || false,
+      });
+
+      alert('模板保存成功！');
+      setShowSaveModal(false);
+    } catch (error) {
+      console.error('保存失败:', error);
+      alert('模板保存失败');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-center justify-between">
+            <Link to="/" className="flex items-center text-gray-700 hover:text-indigo-600">
+              <ArrowLeft className="w-5 h-5 mr-2" />
+              返回首页
+            </Link>
+            <h1 className="text-xl font-bold text-gray-900">图片编辑器</h1>
+            <div className="flex space-x-2">
+              <button
+                onClick={() => setShowSaveModal(true)}
+                className="flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded hover:bg-indigo-700"
+              >
+                <Save className="w-4 h-4 mr-2" />
+                保存为模板
+              </button>
+              <button className="flex items-center px-4 py-2 text-sm font-medium text-indigo-600 bg-white border border-indigo-600 rounded hover:bg-indigo-50">
+                <Download className="w-4 h-4 mr-2" />
+                下载图片
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          {/* Left Sidebar - Tools */}
+          <div className="lg:col-span-1 space-y-4">
+            <div className="bg-white rounded-lg shadow p-4">
+              <h3 className="font-semibold text-gray-900 mb-4">
+                {selectedWatermarkIndex !== null ? '✏️ 编辑水印' : '🛠️ 添加水印'}
+              </h3>
+              
+              {/* Upload Image */}
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  上传图片
+                </label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  className="w-full flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded hover:bg-indigo-700 disabled:bg-gray-400"
+                >
+                  <Upload className="w-4 h-4 mr-2" />
+                  {uploading ? '上传中...' : '选择图片'}
+                </button>
+              </div>
+
+              <div className="border-t pt-4 mb-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-3">文字水印</h4>
+                <input
+                  type="text"
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value)}
+                  placeholder="输入水印文字"
+                  className="w-full px-3 py-2 border border-gray-300 rounded mb-2 text-sm"
+                />
+                <div className="space-y-2 mb-2">
+                  <div>
+                    <label className="text-xs text-gray-600 block mb-1">字体选择</label>
+                    <select
+                      value={selectedFont?.name || ''}
+                      onChange={(e) => {
+                        const font = fonts.find(f => f.name === e.target.value);
+                        setSelectedFont(font || null);
+                      }}
+                      className="w-full px-3 py-2 border border-gray-300 rounded text-sm"
+                      style={{ fontFamily: selectedFont?.name || 'inherit' }}
+                    >
+                      {fonts.length === 0 && (
+                        <option value="">暂无字体（请添加字体文件）</option>
+                      )}
+                      {fonts.map((font) => (
+                        <option 
+                          key={font.name} 
+                          value={font.name}
+                          style={{ fontFamily: font.name }}
+                        >
+                          {font.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-600">字体大小: {fontSize}px</label>
+                    <input
+                      type="range"
+                      min="12"
+                      max="72"
+                      value={fontSize}
+                      onChange={(e) => setFontSize(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <label className="text-xs text-gray-600">颜色:</label>
+                    <input
+                      type="color"
+                      value={textColor}
+                      onChange={(e) => setTextColor(e.target.value)}
+                      className="h-8 w-16 border rounded"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-600">透明度: {Math.round(opacity * 100)}%</label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.1"
+                      value={opacity}
+                      onChange={(e) => setOpacity(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+                <div className="flex space-x-2">
+                  {selectedWatermarkIndex === null ? (
+                    <button
+                      onClick={handleAddTextWatermark}
+                      disabled={!textInput.trim()}
+                      className="flex-1 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded hover:bg-indigo-700 disabled:bg-gray-400"
+                    >
+                      <Type className="w-4 h-4 inline mr-2" />
+                      添加水印
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handleConfirmEdit}
+                        className="flex-1 px-4 py-2 text-sm font-medium text-white bg-green-600 rounded hover:bg-green-700"
+                      >
+                        ✓ 完成
+                      </button>
+                      <button
+                        onClick={handleCancelEdit}
+                        className="flex-1 px-4 py-2 text-sm font-medium text-gray-600 bg-gray-200 rounded hover:bg-gray-300"
+                      >
+                        ✕ 取消
+                      </button>
+                    </>
+                  )}
+                </div>
+                {selectedWatermarkIndex !== null && (
+                  <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-700">
+                    💡 实时预览：修改会立即显示在右侧画布
+                  </div>
+                )}
+              </div>
+
+              {/* Add Image Watermark */}
+              <div className="border-t pt-4 mb-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-2">图片水印</h4>
+                <input
+                  ref={watermarkInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleWatermarkImageUpload}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => watermarkInputRef.current?.click()}
+                  disabled={uploading}
+                  className="w-full px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded hover:bg-indigo-100 disabled:bg-gray-100"
+                >
+                  <ImageIcon className="w-4 h-4 inline mr-2" />
+                  {uploading ? '上传中...' : '添加图片水印'}
+                </button>
+              </div>
+
+              {/* Add Frame */}
+              <div className="border-t pt-4">
+                <h4 className="text-sm font-medium text-gray-700 mb-2">白框相框</h4>
+                <div className="mb-2">
+                  <label className="text-xs text-gray-600">边框宽度: {frameWidth}px</label>
+                  <input
+                    type="range"
+                    min="10"
+                    max="50"
+                    value={frameWidth}
+                    onChange={(e) => setFrameWidth(Number(e.target.value))}
+                    className="w-full"
+                  />
+                </div>
+                <button
+                  onClick={handleAddWhiteFrame}
+                  className="w-full px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded hover:bg-indigo-100"
+                >
+                  <Frame className="w-4 h-4 inline mr-2" />
+                  添加白框
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Center - Canvas */}
+          <div className="lg:col-span-2 space-y-4">
+            {/* Canvas Area */}
+            <div className="bg-white rounded-lg shadow-lg p-6">
+              <h3 className="font-semibold text-gray-900 mb-4">🖼️ 画布预览</h3>
+              <div
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                className="flex items-center justify-center min-h-[500px] bg-gray-100 rounded border-2 border-dashed border-gray-300"
+              >
+                {previewUrl || currentImage ? (
+                  <div className="relative max-w-full">
+                    <img
+                      src={previewUrl || currentImage || ''}
+                      alt="预览"
+                      className="max-w-full max-h-[500px] rounded shadow-lg"
+                    />
+                    {/* 显示水印预览（简化版） */}
+                    {watermarks.map((w, index) => (
+                      w.content !== '__WHITE_FRAME__' && w.type === 'text' && (
+                        <div
+                          key={index}
+                          className={selectedWatermarkIndex === index ? 'ring-2 ring-blue-500' : ''}
+                          style={{
+                            position: 'absolute',
+                            left: `${w.x}%`,
+                            top: `${w.y}%`,
+                            fontSize: `${w.fontSize}px`,
+                            color: w.color,
+                            opacity: w.opacity,
+                            pointerEvents: 'none',
+                            transform: 'translate(-50%, -50%)',
+                            fontFamily: w.fontFamily || 'Arial',
+                          }}
+                        >
+                          {w.content}
+                        </div>
+                      )
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center text-gray-400">
+                    <Upload className="w-16 h-16 mx-auto mb-4" />
+                    <p className="text-lg mb-2">拖放图片到这里</p>
+                    <p className="text-sm">或点击左侧"选择图片"按钮上传</p>
+                  </div>
+                )}
+              </div>
+
+              {currentImage && (
+                <div className="mt-4 flex justify-center space-x-4">
+                  <button
+                    onClick={handleProcess}
+                    disabled={processing || watermarks.length === 0}
+                    className="px-6 py-3 text-sm font-medium text-white bg-indigo-600 rounded hover:bg-indigo-700 disabled:bg-gray-400"
+                  >
+                    {processing ? '处理中...' : '✓ 应用水印并下载'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Sidebar - Watermarks List */}
+          <div className="lg:col-span-1">
+            {watermarks.length > 0 && (
+              <div className="bg-white rounded-lg shadow p-4 sticky top-4">
+                <h3 className="font-semibold text-gray-900 mb-3">📝 已添加的水印 ({watermarks.length})</h3>
+                <div className="space-y-3 max-h-[600px] overflow-y-auto">
+                  {watermarks.map((w, index) => (
+                    <div 
+                      key={index} 
+                      className={`p-3 rounded border-2 transition-all ${
+                        selectedWatermarkIndex === index 
+                          ? 'border-blue-500 bg-blue-50 shadow-md' 
+                          : 'border-gray-200 bg-gray-50 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="font-medium text-sm truncate">
+                          {w.content === '__WHITE_FRAME__' ? '🖼️ 白框相框' : w.type === 'text' ? `💬 ${w.content}` : '🖼️ 图片水印'}
+                        </span>
+                        <div className="flex space-x-1">
+                          {w.type === 'text' && w.content !== '__WHITE_FRAME__' && (
+                            <button
+                              onClick={() => setSelectedWatermarkIndex(index)}
+                              className={`px-2 py-1 text-xs rounded ${
+                                selectedWatermarkIndex === index
+                                  ? 'text-white bg-blue-600'
+                                  : 'text-blue-600 bg-blue-100 hover:bg-blue-200'
+                              }`}
+                            >
+                              {selectedWatermarkIndex === index ? '编辑中...' : '编辑'}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              removeWatermark(index);
+                              if (selectedWatermarkIndex === index) {
+                                handleCancelEdit();
+                              }
+                            }}
+                            className="px-2 py-1 text-xs text-red-600 bg-red-100 rounded hover:bg-red-200"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </div>
+                      
+                      {/* 位置调整 */}
+                      {w.content !== '__WHITE_FRAME__' && (
+                        <div className="space-y-2 text-xs">
+                          <div>
+                            <label className="text-gray-600">水平位置: {w.x}%</label>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              value={w.x}
+                              onChange={(e) => handleUpdatePosition(index, Number(e.target.value), w.y)}
+                              className="w-full h-1"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-gray-600">垂直位置: {w.y}%</label>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              value={w.y}
+                              onChange={(e) => handleUpdatePosition(index, w.x, Number(e.target.value))}
+                              className="w-full h-1"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {/* Save Template Modal */}
+      {showSaveModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold mb-4">保存为模板</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  模板名称
+                </label>
+                <input
+                  id="template-name"
+                  type="text"
+                  className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="例如：公司Logo左下角"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  描述（可选）
+                </label>
+                <textarea
+                  id="template-desc"
+                  className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  rows={3}
+                  placeholder="描述这个模板的用途"
+                />
+              </div>
+              <div className="flex items-center">
+                <input id="template-public" type="checkbox" className="mr-2" />
+                <label htmlFor="template-public" className="text-sm text-gray-700">
+                  公开分享给其他用户
+                </label>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end space-x-3">
+              <button
+                onClick={() => setShowSaveModal(false)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSaveTemplate}
+                className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded hover:bg-indigo-700"
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

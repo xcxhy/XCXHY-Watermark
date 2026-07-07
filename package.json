@@ -1,0 +1,22 @@
+{
+  "name": "xcxhy-watermark",
+  "version": "1.0.0",
+  "description": "> 开源好用智能的相机水印工具 - 支持水印、相框、模板管理和批量处理",
+  "main": "test-sharp.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/three": "^0.184.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^6.0.2"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.6.1",
+    "three": "^0.184.0"
+  }
+}
