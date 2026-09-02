@@ -18,7 +18,7 @@ import { useToast } from '@/components/Toast';
 import { useAuthStore } from '@/store/authStore';
 import { useSearchParams } from 'react-router-dom';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5001';
 
 type ViewMode = 'albums' | 'album-detail';
 

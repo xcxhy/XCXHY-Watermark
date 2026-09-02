@@ -6,7 +6,7 @@ import { templateApi } from '@/api/template';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/components/Toast';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5001';
 
 type ActiveTab = 'personal' | 'public';
 

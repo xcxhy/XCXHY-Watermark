@@ -1,13 +1,14 @@
-version: '3.8'
-
 services:
   # ============================================
   # 后端 API 服务
   # ============================================
   backend:
+    image: watermark-backend:latest
     build:
       context: .
       dockerfile: docker/Dockerfile.backend
+      platforms:
+        - linux/amd64
     container_name: watermark-backend
     restart: unless-stopped
     ports:
@@ -28,9 +29,12 @@ services:
   # 前端静态服务（Nginx）
   # ============================================
   frontend:
+    image: watermark-frontend:latest
     build:
       context: .
       dockerfile: docker/Dockerfile.frontend
+      platforms:
+        - linux/amd64
     container_name: watermark-frontend
     restart: unless-stopped
     ports:

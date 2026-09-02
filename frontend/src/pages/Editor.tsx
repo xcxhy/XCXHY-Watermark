@@ -11,7 +11,7 @@ import { watermarkApi } from '@/api/watermark';
 import ExifSelector from '@/components/ExifSelector';
 import type { Font, ExifField } from '@/types';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5001';
 
 type WatermarkCategory = 'text' | 'image' | 'frame';
 type TextWatermarkType = 'custom' | 'exif';
